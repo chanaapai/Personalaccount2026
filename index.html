@@ -21,7 +21,6 @@
             backdrop-filter: blur(10px);
             border: 1px solid rgba(255, 255, 255, 0.2);
         }
-        /* ซ่อน Scrollbar ของปุ่มเดือนเพื่อความสวยงามแต่ยังเลื่อนได้บนมือถือ */
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     </style>
@@ -154,23 +153,24 @@
         const CONFIG_PASSWORD = "04143033"; // รหัสผ่านเข้าใช้งานระบบ
         const monthsThai = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
         
-        // ดึงเดือนปัจจุบันตั้งต้น (0-11)
         let currentSelectedMonthIdx = new Date().getMonth(); 
 
-        // โครงสร้างข้อมูลที่เก็บประวัติแบบระบุวันที่รายรายการ
+        // ดึงข้อมูลบัญชีจาก localStorage
         let transactionList = JSON.parse(localStorage.getItem('tradeTransactions')) || [];
 
+        // เช็คสถานะการเข้าสู่ระบบแบบถาวรจาก localStorage แทน sessionStorage
         window.onload = function() {
-            if(sessionStorage.getItem('isLoggedIn') === 'true') { showDashboard(); }
-            // ตั้งค่าวันที่ในฟอร์มให้เป็นวันนี้อัตโนมัติเพื่อความง่าย
-            document.getElementById('dateInput').valueToDate = new Date();
+            if(localStorage.getItem('isLocalLoggedIn') === 'true') { 
+                showDashboard(); 
+            }
             document.getElementById('dateInput').value = new Date().toISOString().substring(0, 10);
         }
 
         function handleLogin(e) {
             e.preventDefault();
             if (document.getElementById('passwordInput').value === CONFIG_PASSWORD) {
-                sessionStorage.setItem('isLoggedIn', 'true');
+                // เปลี่ยนเป็นบันทึกการล็อคอินแบบถาวร
+                localStorage.setItem('isLocalLoggedIn', 'true');
                 showDashboard();
             } else {
                 document.getElementById('loginError').classList.remove('hidden');
@@ -179,7 +179,7 @@
         }
 
         function handleLogout() {
-            sessionStorage.removeItem('isLoggedIn');
+            localStorage.removeItem('isLocalLoggedIn');
             document.getElementById('mainSection').classList.add('hidden');
             document.getElementById('loginSection').classList.remove('hidden');
         }
@@ -191,7 +191,6 @@
             renderData();
         }
 
-        // เมื่อมีการกดบันทึกข้อมูล
         function handleTransaction(e) {
             e.preventDefault();
             const dateVal = document.getElementById('dateInput').value;
@@ -199,11 +198,9 @@
             const detail = document.getElementById('detailInput').value;
             const amount = parseFloat(document.getElementById('amountInput').value);
 
-            // แกะเดือนออกมาจากปี-เดือน-วัน (เพื่อระบุให้อยู่ถูกกลุ่มเดือน)
             const parsedDate = new Date(dateVal);
             const monthIdx = parsedDate.getMonth(); 
 
-            // บันทึกรายการลง Array
             const item = {
                 id: Date.now(),
                 date: dateVal,
@@ -216,17 +213,14 @@
             transactionList.push(item);
             localStorage.setItem('tradeTransactions', JSON.stringify(transactionList));
             
-            // ล้างฟอร์ม
             document.getElementById('detailInput').value = '';
             document.getElementById('amountInput').value = '';
             
-            // อัปเดตตารางให้กระโดดไปดูเดือนของรายการที่เพิ่งกรอกล่าสุด
             currentSelectedMonthIdx = monthIdx;
             renderTabs();
             renderData();
         }
 
-        // ลบเฉพาะบางรายการ
         function deleteItem(id) {
             if(confirm('ต้องการลบรายการนี้ใช่หรือไม่?')) {
                 transactionList = transactionList.filter(item => item.id !== id);
@@ -236,7 +230,6 @@
             }
         }
 
-        // ล้างข้อมูลทั้งหมดในระบบ
         function clearData() {
             if(confirm('คุณแน่ใจนะว่าจะลบประวัติบัญชีทั้งหมดเพื่อเริ่มต้นใหม่?')) {
                 localStorage.removeItem('tradeTransactions');
@@ -246,13 +239,11 @@
             }
         }
 
-        // สร้างปุ่มกดเลือกเดือนขนาดกะทัดรัด
         function renderTabs() {
             const container = document.getElementById('monthTabsContainer');
             container.innerHTML = '';
 
             monthsThai.forEach((m, idx) => {
-                // คำนวณหายอดรวมสุทธิของเดือนนั้นๆ มาแปะแสดงเล็กๆ ในปุ่มได้
                 const mData = transactionList.filter(item => item.monthIdx === idx);
                 const rev = mData.filter(i => i.type === 'revenue').reduce((sum, i) => sum + i.amount, 0);
                 const exp = mData.filter(i => i.type === 'expense').reduce((sum, i) => sum + i.amount, 0);
@@ -283,7 +274,6 @@
             renderData();
         }
 
-        // ประมวลผลและวาดกราฟแท่งมินิมอล + ตารางรายวัน
         function renderData() {
             const chartContainer = document.getElementById('chartContainer');
             const tbody = document.getElementById('detailTableBody');
@@ -291,21 +281,18 @@
             chartContainer.innerHTML = '';
             tbody.innerHTML = '';
 
-            // เตรียมโครงสร้างคำนวณยอด 12 เดือน เพื่อนำไปวาดกราฟแท่งมินิมอล
             let summary12Months = Array(12).fill(0).map(() => ({ revenue: 0, expense: 0 }));
             transactionList.forEach(item => {
                 if(item.type === 'revenue') summary12Months[item.monthIdx].revenue += item.amount;
                 else summary12Months[item.monthIdx].expense += item.amount;
             });
 
-            // หาค่าสูงสุดสำหรับทอนสเกลความสูงกราฟ (Max 80px)
             let maxNetValue = 100;
             summary12Months.forEach(m => {
                 let net = Math.abs(m.revenue - m.expense);
                 if(net > maxNetValue) maxNetValue = net;
             });
 
-            // วาดกราฟแท่งมินิมอลทั้ง 12 เดือนข้างบน
             monthsThai.forEach((m, idx) => {
                 const data = summary12Months[idx];
                 const netProfit = data.revenue - data.expense;
@@ -329,12 +316,11 @@
                 `;
             });
 
-            // เจาะลึกข้อมูลของเดือนที่กำลังเลือก (แสดงในตารางด้านล่างแบบประหยัดพื้นที่)
             document.getElementById('selectedMonthTitle').innerText = `ข้อมูลของเดือน: ${monthsThai[currentSelectedMonthIdx]}`;
             
             const currentMonthTransactions = transactionList
                 .filter(item => item.monthIdx === currentSelectedMonthIdx)
-                .sort((a, b) => new Date(a.date) - new Date(b.date)); // เรียงลำดับจากวันที่แรกไปท้าย
+                .sort((a, b) => new Date(a.date) - new Date(b.date));
 
             let totalRev = 0;
             let totalExp = 0;
@@ -352,7 +338,6 @@
                         totalExp += item.amount;
                     }
 
-                    // แปลงรูปแบบวันที่ให้อ่านง่ายขึ้น (เช่น 2026-06-07 เป็น 07/06)
                     const dSplit = item.date.split('-');
                     const displayDate = dSplit.length === 3 ? `${dSplit[2]}/${dSplit[1]}` : item.date;
 
@@ -370,7 +355,6 @@
                 });
             }
 
-            // แสดงยอดรวมสุทธิประจำเดือนบนแถบ Header ตาราง
             const netAmount = totalRev - totalExp;
             document.getElementById('sumRevenue').innerText = totalRev.toLocaleString();
             document.getElementById('sumExpense').innerText = totalExp.toLocaleString();
